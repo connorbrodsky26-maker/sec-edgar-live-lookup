@@ -5,7 +5,7 @@
   - Create `.actor/input_schema.json` with agent-friendly flat fields (`ticker_or_cik`, `form_types`, `include_financials`, `date_from`, `limit`).
   - Create `pyproject.toml`, `requirements.txt`, `Dockerfile`, `.gitignore`, `.dockerignore`, and install dependencies into `.venv`.
 
-- [ ] **Task 2: Ticker-to-CIK Resolver & TTL Cache (`src/utils.py`, `src/cache.py`, `src/sec_client.py`)**
+- [x] **Task 2: Ticker-to-CIK Resolver & TTL Cache (`src/utils.py`, `src/cache.py`, `src/sec_client.py`)**
   - Fetch and cache `https://www.sec.gov/files/company_tickers.json` (24-hour TTL) to resolve ticker symbols into 10-digit zero-padded CIK strings (`str(cik).zfill(10)`).
   - Enforce SEC custom `User-Agent` header and `<8` req/s async rate limiting across all requests.
   - Fetch `https://data.sec.gov/submissions/CIK{cik10}.json`, parse columnar `filings.recent` arrays, construct direct SEC Archive URLs, and filter by `form_types` and `date_from`.
