@@ -1,0 +1,50 @@
+{
+  "title": "SEC EDGAR Live Lookup Input",
+  "description": "Look up real-time SEC EDGAR filings (8-K, 10-K, 10-Q, Form 4, etc.) and compact US-GAAP XBRL financial metrics by stock ticker symbol or 10-digit SEC CIK in under 4 seconds.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "ticker_or_cik": {
+      "title": "Stock Ticker or SEC CIK",
+      "type": "string",
+      "description": "Stock ticker symbol (e.g., \"AAPL\", \"NVDA\", \"MSFT\") or SEC Central Index Key (CIK, up to 10 digits, automatically zero-padded).",
+      "editor": "textfield",
+      "example": "AAPL"
+    },
+    "form_types": {
+      "title": "SEC Form Types",
+      "type": "array",
+      "description": "List of SEC filing form types to include (e.g., \"8-K\", \"10-K\", \"10-Q\", \"4\", \"S-1\", \"DEF 14A\"). Defaults to [\"8-K\", \"10-K\", \"10-Q\", \"4\"].",
+      "editor": "stringList",
+      "default": ["8-K", "10-K", "10-Q", "4"],
+      "items": {
+        "type": "string"
+      }
+    },
+    "include_financials": {
+      "title": "Include Compact US-GAAP XBRL Financials",
+      "type": "boolean",
+      "description": "If true, concurrently fetches the latest annual (10-K) and quarterly (10-Q) US-GAAP XBRL metrics (Revenues, NetIncomeLoss, Assets, CashAndCashEquivalentsAtCarryingValue) from SEC companyconcept endpoints.",
+      "editor": "checkbox",
+      "default": true
+    },
+    "date_from": {
+      "title": "Filing Date From (YYYY-MM-DD)",
+      "type": "string",
+      "description": "Optional ISO 8601 date filter (`YYYY-MM-DD`). Only SEC filings filed on or after this date are returned.",
+      "editor": "textfield",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "example": "2024-01-01"
+    },
+    "limit": {
+      "title": "Maximum Filing Records to Return & Bill",
+      "type": "integer",
+      "description": "Maximum number of SEC filing records to push to the dataset and charge via Pay-Per-Event (`sec-record`).",
+      "editor": "number",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 10
+    }
+  },
+  "required": ["ticker_or_cik"]
+}

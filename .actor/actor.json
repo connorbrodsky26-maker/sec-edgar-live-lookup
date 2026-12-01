@@ -1,0 +1,28 @@
+{
+  "actorSpecification": 1,
+  "name": "sec-edgar-live-lookup",
+  "title": "SEC EDGAR Live Lookup — Real-Time Filings & XBRL Financials",
+  "description": "Real-time, zero-API-key async SEC EDGAR filings and compact US-GAAP XBRL financials engine returning normalized 8-K, 10-K, 10-Q, and Form 4 records with direct archive URLs and latest annual/quarterly metrics for AI financial research and MCP agents.",
+  "version": "0.1",
+  "usesStandbyMode": false,
+  "dockerfile": "../Dockerfile",
+  "readme": "../README.md",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "storages": {
+    "dataset": "./dataset_schema.json",
+    "keyValueStore": "./key_value_store_schema.json"
+  },
+  "environmentVariables": {
+    "ACTOR_PERMISSION_LEVEL": "LIMITED_PERMISSIONS"
+  },
+  "defaultRunOptions": {
+    "build": "latest",
+    "timeoutSecs": 60,
+    "memoryMbytes": 512
+  },
+  "meta": {
+    "templateId": "python-empty",
+    "pythonVersion": ">=3.11"
+  }
+}

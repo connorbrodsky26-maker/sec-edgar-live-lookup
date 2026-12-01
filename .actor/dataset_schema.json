@@ -1,0 +1,119 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "uid": {
+        "type": "string",
+        "description": "Deterministic SHA-256 short hash of `{cik}:{accession_number}` for deduplication."
+      },
+      "cik": {
+        "type": "string",
+        "description": "10-digit zero-padded SEC Central Index Key (CIK)."
+      },
+      "ticker": {
+        "type": ["string", "null"],
+        "description": "Primary stock ticker symbol associated with the filer."
+      },
+      "company_name": {
+        "type": "string",
+        "description": "Official SEC registrant entity name."
+      },
+      "form": {
+        "type": "string",
+        "description": "SEC form type (e.g., 10-K, 10-Q, 8-K, 4)."
+      },
+      "filing_date": {
+        "type": ["string", "null"],
+        "description": "Normalized ISO-8601 filing date (YYYY-MM-DD)."
+      },
+      "report_date": {
+        "type": ["string", "null"],
+        "description": "Normalized ISO-8601 period of report date (YYYY-MM-DD)."
+      },
+      "accession_number": {
+        "type": "string",
+        "description": "Unique SEC EDGAR accession number."
+      },
+      "description": {
+        "type": ["string", "null"],
+        "description": "Primary document description reported by SEC EDGAR."
+      },
+      "document_url": {
+        "type": "string",
+        "description": "Direct SEC EDGAR Archive URL for the primary filing document."
+      },
+      "key_financials": {
+        "type": ["object", "null"],
+        "description": "Compact US-GAAP XBRL snapshot containing latest annual (10-K) and quarterly (10-Q) Revenues, NetIncomeLoss, Assets, and CashAndCashEquivalentsAtCarryingValue."
+      }
+    },
+    "required": [
+      "uid",
+      "cik",
+      "company_name",
+      "form",
+      "accession_number",
+      "document_url"
+    ]
+  },
+  "views": {
+    "overview": {
+      "title": "SEC Filings Overview",
+      "transformation": {
+        "fields": [
+          "ticker",
+          "cik",
+          "company_name",
+          "form",
+          "filing_date",
+          "report_date",
+          "accession_number",
+          "description",
+          "document_url"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "ticker": { "label": "Ticker", "format": "text" },
+          "cik": { "label": "CIK", "format": "text" },
+          "company_name": { "label": "Company", "format": "text" },
+          "form": { "label": "Form", "format": "text" },
+          "filing_date": { "label": "Filing Date", "format": "text" },
+          "report_date": { "label": "Report Date", "format": "text" },
+          "accession_number": { "label": "Accession #", "format": "text" },
+          "description": { "label": "Description", "format": "text" },
+          "document_url": { "label": "SEC Archive Document", "format": "link" }
+        }
+      }
+    },
+    "financials": {
+      "title": "Filings & XBRL Financials",
+      "transformation": {
+        "fields": [
+          "uid",
+          "ticker",
+          "cik",
+          "form",
+          "filing_date",
+          "document_url",
+          "key_financials"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "uid": { "label": "UID", "format": "text" },
+          "ticker": { "label": "Ticker", "format": "text" },
+          "cik": { "label": "CIK", "format": "text" },
+          "form": { "label": "Form", "format": "text" },
+          "filing_date": { "label": "Filing Date", "format": "text" },
+          "document_url": { "label": "SEC Document", "format": "link" },
+          "key_financials": { "label": "Key XBRL Financials", "format": "object" }
+        }
+      }
+    }
+  }
+}

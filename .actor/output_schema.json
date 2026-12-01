@@ -1,0 +1,26 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "SEC EDGAR Live Lookup Output",
+  "description": "Normalized SEC EDGAR filings dataset with direct archive links plus structured run diagnostics and compact US-GAAP XBRL financials snapshot.",
+  "type": "object",
+  "properties": {
+    "overview": {
+      "type": "string",
+      "title": "SEC Filings Overview (Dataset)",
+      "description": "Filtered SEC EDGAR filings ordered by most recent filing date with direct archive URLs.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "financials": {
+      "type": "string",
+      "title": "Filings & XBRL Financials (Dataset)",
+      "description": "SEC EDGAR filing records enriched with latest annual and quarterly US-GAAP XBRL metrics.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=financials"
+    },
+    "runSummary": {
+      "type": "string",
+      "title": "Run Diagnostics & Key Financials Snapshot (OUTPUT)",
+      "description": "Resolved CIK/company metadata, key_financials snapshot, endpoint latency, Pay-Per-Event charge totals, and warnings.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT"
+    }
+  }
+}

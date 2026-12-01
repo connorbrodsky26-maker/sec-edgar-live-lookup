@@ -1,0 +1,19 @@
+{
+  "actorKeyValueStoreSchemaVersion": 1,
+  "title": "SEC EDGAR Live Lookup Key-Value Store Schema",
+  "description": "Stores the structured run diagnostics & XBRL financials summary (OUTPUT) and 24-hour TTL cache for SEC company_tickers.json.",
+  "collections": {
+    "summary": {
+      "title": "Run Diagnostics & Key Financials Summary",
+      "description": "Compact RunSummary JSON saved under key OUTPUT with key_financials snapshot, latency, and warnings.",
+      "key": "OUTPUT",
+      "contentTypes": ["application/json"]
+    },
+    "tickerCache": {
+      "title": "SEC Company Tickers TTL Cache",
+      "description": "24-hour TTL cached ticker-to-CIK mapping from sec.gov/files/company_tickers.json.",
+      "keyPrefix": "CACHE_",
+      "contentTypes": ["application/json"]
+    }
+  }
+}
