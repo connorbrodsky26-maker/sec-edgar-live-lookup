@@ -19,7 +19,7 @@
   - Push each record with `await Actor.push_data(record.model_dump(), charged_event_name="sec-record")`, halting immediately if `ChargeResult.event_charge_limit_reached` triggers.
   - Write run summary and `key_financials` snapshot to Key-Value Store `"OUTPUT"`.
 
-- [ ] **Task 5: Offline Unit Tests, Live Tests & Docs (`tests/`, `README.md`, `.github/workflows/deploy.yml`)**
+- [x] **Task 5: Offline Unit Tests, Live Tests & Docs (`tests/`, `README.md`, `.github/workflows/deploy.yml`)**
   - Write offline fixtures and tests in `tests/` covering ticker-to-CIK zero-padding, form filtering, XBRL concept parsing, 404/invalid ticker errors, and `ACTOR_TEST_PAY_PER_EVENT=true` billing verification.
   - Add `@pytest.mark.live` integration test verifying `<4.0s` latency on `"AAPL"`.
   - Write MCP-optimized `README.md`, add `.github/workflows/deploy.yml`, run `pytest -v --cov=src` (`>85%` coverage), and write `RUN_REPORT.md`.
