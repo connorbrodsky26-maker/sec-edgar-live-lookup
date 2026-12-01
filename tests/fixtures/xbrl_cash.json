@@ -1,0 +1,28 @@
+{
+  "cik": 320193,
+  "taxonomy": "us-gaap",
+  "tag": "CashAndCashEquivalentsAtCarryingValue",
+  "label": "Cash and Cash Equivalents",
+  "units": {
+    "USD": [
+      {
+        "end": "2024-09-28",
+        "val": 29943000000,
+        "accn": "0000320193-24-000123",
+        "fy": 2024,
+        "fp": "FY",
+        "form": "10-K",
+        "filed": "2024-11-01"
+      },
+      {
+        "end": "2025-06-28",
+        "val": 36269000000,
+        "accn": "0000320193-25-000073",
+        "fy": 2025,
+        "fp": "Q3",
+        "form": "10-Q",
+        "filed": "2025-08-01"
+      }
+    ]
+  }
+}
