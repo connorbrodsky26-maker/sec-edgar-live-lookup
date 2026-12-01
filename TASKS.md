@@ -10,7 +10,7 @@
   - Enforce SEC custom `User-Agent` header and `<8` req/s async rate limiting across all requests.
   - Fetch `https://data.sec.gov/submissions/CIK{cik10}.json`, parse columnar `filings.recent` arrays, construct direct SEC Archive URLs, and filter by `form_types` and `date_from`.
 
-- [ ] **Task 3: Compact XBRL Financial Extractor (`src/xbrl.py`)**
+- [x] **Task 3: Compact XBRL Financial Extractor (`src/xbrl.py`)**
   - When `include_financials=True`, query `https://data.sec.gov/api/xbrl/companyconcept/CIK{cik10}/us-gaap/{concept}.json` concurrently for `Revenues`, `NetIncomeLoss`, `Assets`, and `CashAndCashEquivalentsAtCarryingValue`.
   - Extract the most recent annual (`10-K`) and quarterly (`10-Q`) reported values cleanly and handle HTTP 404/missing concepts gracefully.
 
