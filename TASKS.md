@@ -14,7 +14,7 @@
   - When `include_financials=True`, query `https://data.sec.gov/api/xbrl/companyconcept/CIK{cik10}/us-gaap/{concept}.json` concurrently for `Revenues`, `NetIncomeLoss`, `Assets`, and `CashAndCashEquivalentsAtCarryingValue`.
   - Extract the most recent annual (`10-K`) and quarterly (`10-Q`) reported values cleanly and handle HTTP 404/missing concepts gracefully.
 
-- [ ] **Task 4: Unified Pydantic Models & PPE Billing (`src/models.py`, `src/main.py`)**
+- [x] **Task 4: Unified Pydantic Models & PPE Billing (`src/models.py`, `src/main.py`)**
   - Define strict Pydantic v2 models (`ActorInput`, `SecFilingRecord`, `KeyFinancials`, `SourceDiagnostic`, `RunSummary`).
   - Push each record with `await Actor.push_data(record.model_dump(), charged_event_name="sec-record")`, halting immediately if `ChargeResult.event_charge_limit_reached` triggers.
   - Write run summary and `key_financials` snapshot to Key-Value Store `"OUTPUT"`.
