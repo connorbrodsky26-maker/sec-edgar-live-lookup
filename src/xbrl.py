@@ -279,6 +279,18 @@ async def fetch_single_concept(
     }
 
 
+def _latest_metric_end_date(metric: Optional[dict[str, Any]]) -> str:
+    """Return the newest ISO end_date across annual/quarterly facts of a metric."""
+    if not isinstance(metric, dict):
+        return ""
+    dates = [
+        fact.get("end_date") or ""
+        for fact in (metric.get("annual"), metric.get("quarterly"))
+        if isinstance(fact, dict)
+    ]
+    return max(dates, default="")
+
+
 async def fetch_key_financials(
     cik10: str,
     client: httpx.AsyncClient,
@@ -323,5 +335,38 @@ async def fetch_key_financials(
         metric, diag = result
         financials[concept] = metric
         diagnostics.append(diag)
+
+    # If us-gaap:Revenues returned stale pre-ASC-606 data compared to sibling concepts
+    # (e.g., Apple stopped reporting us-gaap:Revenues after FY2018), try the ASC 606 tag.
+    if "Revenues" in financials:
+        rev_metric = financials["Revenues"]
+        rev_end = _latest_metric_end_date(rev_metric)
+        peer_ends = [
+            _latest_metric_end_date(val)
+            for key, val in financials.items()
+            if key != "Revenues" and val is not None
+        ]
+        newest_peer_end = max(peer_ends, default="")
+        rev_dt = _parse_iso_dt(rev_end)
+        peer_dt = _parse_iso_dt(newest_peer_end)
+        is_stale_revenues = (
+            rev_metric is not None
+            and rev_metric.get("concept") == "Revenues"
+            and rev_dt is not None
+            and peer_dt is not None
+            and (peer_dt - rev_dt).days > 180
+        )
+        if is_stale_revenues:
+            fallback_metric, fallback_diag = await fetch_single_concept(
+                normalized_cik,
+                REVENUE_FALLBACK_CONCEPT,
+                client,
+                rate_limiter=rate_limiter,
+                timeout_seconds=timeout_seconds,
+                allow_revenue_fallback=False,
+            )
+            if fallback_metric is not None and _latest_metric_end_date(fallback_metric) > rev_end:
+                financials["Revenues"] = fallback_metric
+                diagnostics.append(fallback_diag)
 
     return financials, diagnostics
