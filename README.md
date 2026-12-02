@@ -9,34 +9,35 @@
 | Data Layer | Official Public SEC Endpoint | Latency & Compliance Engineering |
 | :--- | :--- | :--- |
 | **Ticker-to-CIK Resolution** | `https://www.sec.gov/files/company_tickers.json` | 24-hour two-tier TTL cache (memory + disk + Apify KV Store fallback); automatic 10-digit zero-padding (`str(cik).zfill(10)`); share-class normalization (`BRK.B` <-> `BRK-B`); direct CIK inputs bypass the network call entirely. |
-| **Recent Filings Feed** | `https://data.sec.gov/submissions/CIK{cik10}.json` | Parses columnar `filings.recent` arrays, filters by `form_types` and `date_from`, deduplicates by accession number, and builds direct SEC Archive document URLs (`https://www.sec.gov/Archives/edgar/data/...`). |
-| **Compact US-GAAP XBRL** | `https://data.sec.gov/api/xbrl/companyconcept/CIK{cik10}/us-gaap/{concept}.json` | Concurrent fan-out for `Revenues` (with ASC 606 fallback on 404), `NetIncomeLoss`, `Assets`, and `CashAndCashEquivalentsAtCarryingValue` — extracting latest annual (`10-K` full-year) and quarterly (`10-Q` single-quarter) values without downloading ~5 MB `companyfacts` blobs. |
-| **SEC Fair Access Guardrails** | All `sec.gov` & `data.sec.gov` calls | Enforces declared custom `User-Agent` header (`USRecallShield-EDGAR/1.0 connorbrodsky26@gmail.com`) and a sliding-window async rate limiter strictly under `8` requests/second. |
+| **Recent Filings Feed** | `https://data.sec.gov/submissions/CIK{cik10}.json` | Parses columnar `filings.recent` arrays (including Form 8-K `items` event codes and human-readable event labels like `2.02: Results of Operations and Financial Condition`), filters by `form_types` (defaults to `["10-K", "10-Q", "8-K"]`; Form `"4"` is opt-in so high-volume insider trades don't crowd out core financial reports) and `date_from`, and builds direct SEC Archive document URLs. |
+| **Compact US-GAAP XBRL** | `https://data.sec.gov/api/xbrl/companyconcept/CIK{cik10}/us-gaap/{concept}.json` | Concurrent fan-out for `Revenues` (with ordered multi-tag fallbacks covering ASC 606, `SalesRevenueNet`, and bank/financial tags `InterestAndDividendIncomeOperating` / `RevenuesNetOfInterestExpense`), `NetIncomeLoss`, `Assets`, and `CashAndCashEquivalentsAtCarryingValue`. Attached once on row 1 (and KV Store `OUTPUT`) by default (`attach_financials_to_all_rows: false`) to cut MCP token payload size by ~70–85%. |
+| **SEC Fair Access Guardrails** | All `sec.gov` & `data.sec.gov` calls | Enforces a declared custom `User-Agent` header (`SECEdgarLiveLookup/1.0 connorbrodsky26@gmail.com`, overridable via `SEC_EDGAR_USER_AGENT`) and a sliding-window async rate limiter strictly under `8` requests/second. |
 
 ---
 
 ## Input Examples
 
-All input fields are flat primitives optimized for reliable LLM and MCP tool invocation.
+All input fields are flat primitives optimized for reliable LLM and MCP tool invocation. By default, `form_types` focuses on core financial and material-event reports (`["10-K", "10-Q", "8-K"]`) — add `"4"` explicitly whenever you want insider trading disclosures.
 
 ### 1. Lookup by Stock Ticker with Compact XBRL Financials
 
 ```json
 {
   "ticker_or_cik": "AAPL",
-  "form_types": ["8-K", "10-K", "10-Q", "4"],
+  "form_types": ["10-K", "10-Q", "8-K"],
   "include_financials": true,
+  "attach_financials_to_all_rows": false,
   "date_from": "2024-01-01",
   "limit": 10
 }
 ```
 
-### 2. Fast Filings-Only Lookup by 10-Digit SEC CIK
+### 2. Insider Filings (Form 4 Opt-In) or Fast Filings-Only Lookup by CIK
 
 ```json
 {
   "ticker_or_cik": "0001045810",
-  "form_types": ["10-K", "10-Q", "8-K"],
+  "form_types": ["10-K", "10-Q", "8-K", "4"],
   "include_financials": false,
   "limit": 15
 }
@@ -54,11 +55,12 @@ Every dataset item conforms strictly to `SecFilingRecord` (`.actor/dataset_schem
   "cik": "0000320193",
   "ticker": "AAPL",
   "company_name": "Apple Inc.",
-  "form": "10-Q",
+  "form": "8-K",
+  "form_items": ["2.02", "9.01"],
   "filing_date": "2025-08-01",
   "report_date": "2025-06-28",
   "accession_number": "0000320193-25-000073",
-  "description": "10-Q",
+  "description": "8-K — 2.02: Results of Operations and Financial Condition; 9.01: Financial Statements and Exhibits",
   "document_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000073/aapl-20250628.htm",
   "key_financials": {
     "Revenues": {
