@@ -13,8 +13,7 @@ All agents and contributors working in this repository MUST strictly adhere to t
    - Total Actor execution (submissions + concurrent XBRL concept lookups) must complete in under `4.0` seconds so Apify MCP tool calls never time out.
 
 3. **SEC EDGAR Fair Access Compliance:**
-   - Every HTTP request to `sec.gov` and `data.sec.gov` MUST include the declared custom `User-Agent` header:
-     `USRecallShield-EDGAR/1.0 connorbrodsky26@gmail.com`
+   - Every HTTP request to `sec.gov` and `data.sec.gov` MUST include a declared custom `User-Agent` header (default `SECEdgarLiveLookup/1.0 connorbrodsky26@gmail.com`, optionally overridable via `SEC_EDGAR_USER_AGENT` while still enforcing a non-empty value).
    - Stay strictly under `8` requests/second via the shared async rate limiter so SEC EDGAR never blocks requests with HTTP 403.
 
 4. **Strict Test-Driven Loop & Offline Reliability:**

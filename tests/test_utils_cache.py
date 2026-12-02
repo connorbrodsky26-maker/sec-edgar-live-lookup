@@ -12,10 +12,12 @@ import pytest
 
 from src.cache import TTLCache
 from src.utils import (
+    DEFAULT_SEC_USER_AGENT,
     SEC_USER_AGENT,
     AsyncRateLimiter,
     build_sec_archive_url,
     create_http_client,
+    get_sec_user_agent,
     is_cik_input,
     normalize_cik,
     parse_date_to_iso,
@@ -96,7 +98,43 @@ class TestSecUtils:
 
         assert resp.status_code == 200
         assert calls == 2
+        assert SEC_USER_AGENT.startswith("SECEdgarLiveLookup/1.0 ")
+        assert "USRecallShield" not in SEC_USER_AGENT
         assert all(ua == SEC_USER_AGENT for ua in seen_ua)
+
+    async def test_user_agent_env_override_and_non_empty_enforcement(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen_ua: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen_ua.append(request.headers.get("User-Agent", ""))
+            return httpx.Response(200, json={"ok": True})
+
+        # Custom override via SEC_EDGAR_USER_AGENT
+        custom_ua = "MyFinAgent/2.0 research@example.com"
+        monkeypatch.setenv("SEC_EDGAR_USER_AGENT", custom_ua)
+        assert get_sec_user_agent() == custom_ua
+
+        async with create_http_client(transport=httpx.MockTransport(handler)) as client:
+            await request_with_retry(client, "GET", "https://data.sec.gov/test")
+            # Explicit blank per-request User-Agent still falls back to active non-empty UA
+            await request_with_retry(
+                client,
+                "GET",
+                "https://data.sec.gov/test",
+                headers={"User-Agent": "   "},
+            )
+        assert seen_ua == [custom_ua, custom_ua]
+
+        # Blank env override falls back to DEFAULT_SEC_USER_AGENT
+        monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "   ")
+        assert get_sec_user_agent() == DEFAULT_SEC_USER_AGENT
+        async with create_http_client(
+            transport=httpx.MockTransport(handler), headers={"User-Agent": ""}
+        ) as client:
+            await request_with_retry(client, "GET", "https://data.sec.gov/test")
+        assert seen_ua[-1] == DEFAULT_SEC_USER_AGENT
 
     async def test_request_with_retry_exhausts_transient_timeout(self) -> None:
         calls = 0

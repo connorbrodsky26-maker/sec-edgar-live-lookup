@@ -5,18 +5,35 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from datetime import datetime
+import os
 import re
 import time
 from typing import Any, Mapping, Optional
 
 import httpx
 
-SEC_USER_AGENT = "USRecallShield-EDGAR/1.0 connorbrodsky26@gmail.com"
+DEFAULT_SEC_USER_AGENT = "SECEdgarLiveLookup/1.0 connorbrodsky26@gmail.com"
+SEC_USER_AGENT = DEFAULT_SEC_USER_AGENT
 SEC_HEADERS: dict[str, str] = {
     "User-Agent": SEC_USER_AGENT,
     "Accept": "application/json, text/plain, */*",
     "Accept-Encoding": "gzip, deflate",
 }
+
+
+def get_sec_user_agent() -> str:
+    """Return the declared SEC EDGAR User-Agent, allowing override via SEC_EDGAR_USER_AGENT."""
+    override = os.environ.get("SEC_EDGAR_USER_AGENT", "").strip()
+    return override if override else DEFAULT_SEC_USER_AGENT
+
+
+def get_sec_headers() -> dict[str, str]:
+    """Return fresh SEC-compliant HTTP headers with the active User-Agent."""
+    return {
+        "User-Agent": get_sec_user_agent(),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Encoding": "gzip, deflate",
+    }
 
 DEFAULT_TIMEOUT_SECONDS = 3.5
 RETRYABLE_STATUS_CODES = frozenset({429, 502, 503, 504})
@@ -71,12 +88,12 @@ def create_http_client(
     headers: Optional[Mapping[str, str]] = None,
 ) -> httpx.AsyncClient:
     """Create a shared async HTTP client with SEC-compliant User-Agent and strict timeout."""
-    merged_headers = dict(SEC_HEADERS)
+    merged_headers = get_sec_headers()
     if headers:
         merged_headers.update(headers)
-    # Guarantee SEC EDGAR User-Agent is never accidentally cleared
-    if not merged_headers.get("User-Agent"):
-        merged_headers["User-Agent"] = SEC_USER_AGENT
+    # Guarantee SEC EDGAR User-Agent is never cleared or blank
+    if not str(merged_headers.get("User-Agent") or "").strip():
+        merged_headers["User-Agent"] = get_sec_user_agent()
 
     return httpx.AsyncClient(
         headers=merged_headers,
@@ -105,8 +122,11 @@ async def request_with_retry(
     last_response: Optional[httpx.Response] = None
 
     effective_headers = dict(headers) if headers else {}
-    if "User-Agent" not in effective_headers and not client.headers.get("User-Agent"):
-        effective_headers["User-Agent"] = SEC_USER_AGENT
+    has_override_ua = "User-Agent" in effective_headers
+    override_ua_valid = bool(str(effective_headers.get("User-Agent") or "").strip())
+    client_ua_valid = bool(str(client.headers.get("User-Agent") or "").strip())
+    if (has_override_ua and not override_ua_valid) or (not has_override_ua and not client_ua_valid):
+        effective_headers["User-Agent"] = get_sec_user_agent()
 
     for attempt in range(max_retries + 1):
         try:
