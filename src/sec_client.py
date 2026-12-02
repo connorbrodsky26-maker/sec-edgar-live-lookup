@@ -25,6 +25,41 @@ DEFAULT_SUBMISSIONS_BASE_URL = "https://data.sec.gov/submissions"
 TICKERS_CACHE_KEY = "sec_company_tickers"
 TICKERS_TTL_SECONDS = 86400.0  # 24 hours
 
+SEC_8K_ITEM_DESCRIPTIONS: dict[str, str] = {
+    "1.01": "Entry into a Material Definitive Agreement",
+    "1.02": "Termination of a Material Definitive Agreement",
+    "1.03": "Bankruptcy or Receivership",
+    "1.04": "Mine Safety - Reporting of Shutdowns and Patterns of Violations",
+    "1.05": "Material Cybersecurity Incidents",
+    "2.01": "Completion of Acquisition or Disposition of Assets",
+    "2.02": "Results of Operations and Financial Condition",
+    "2.03": "Creation of a Direct Financial Obligation or an Off-Balance Sheet Arrangement",
+    "2.04": "Triggering Events That Accelerate or Increase a Direct Financial Obligation",
+    "2.05": "Costs Associated with Exit or Disposal Activities",
+    "2.06": "Material Impairments",
+    "3.01": "Notice of Delisting or Failure to Satisfy a Continued Listing Rule or Standard",
+    "3.02": "Unregistered Sales of Equity Securities",
+    "3.03": "Material Modification to Rights of Security Holders",
+    "4.01": "Changes in Registrant's Certifying Accountant",
+    "4.02": "Non-Reliance on Previously Issued Financial Statements",
+    "5.01": "Changes in Control of Registrant",
+    "5.02": "Departure/Election of Directors or Officers",
+    "5.03": "Amendments to Articles of Incorporation or Bylaws",
+    "5.04": "Temporary Suspension of Trading Under Registrant's Employee Benefit Plans",
+    "5.05": "Amendment to the Registrant's Code of Ethics",
+    "5.06": "Change in Shell Company Status",
+    "5.07": "Submission of Matters to a Vote of Security Holders",
+    "5.08": "Shareholder Director Nominations",
+    "6.01": "ABS Informational and Computational Material",
+    "6.02": "Change of Servicer or Trustee",
+    "6.03": "Change in Credit Enhancement or Other External Support",
+    "6.04": "Failure to Make a Required Distribution",
+    "6.05": "Securities Act Updating Disclosure",
+    "7.01": "Regulation FD Disclosure",
+    "8.01": "Other Events",
+    "9.01": "Financial Statements and Exhibits",
+}
+
 
 class SecEdgarError(Exception):
     """Base error raised for SEC EDGAR HTTP or payload failures."""
@@ -273,6 +308,57 @@ def _safe_col_value(column: Sequence[Any], idx: int) -> Optional[str]:
     return None
 
 
+def _parse_form_items(raw_items: Any) -> list[str]:
+    """Normalize SEC `filings.recent.items` entry (list or comma-separated string) into item codes."""
+    if raw_items is None:
+        return []
+    parts: list[Any]
+    if isinstance(raw_items, (list, tuple)):
+        parts = list(raw_items)
+    elif isinstance(raw_items, str):
+        parts = raw_items.split(",")
+    else:
+        return []
+
+    seen: list[str] = []
+    for item in parts:
+        code = str(item or "").strip()
+        if code and code not in seen:
+            seen.append(code)
+    return seen
+
+
+def format_8k_item_descriptions(items: Sequence[str]) -> Optional[str]:
+    """Format SEC Form 8-K item codes into concise human-readable event labels."""
+    if not items:
+        return None
+    labels: list[str] = []
+    for code in items:
+        desc = SEC_8K_ITEM_DESCRIPTIONS.get(code)
+        labels.append(f"{code}: {desc}" if desc else f"Item {code}")
+    return "; ".join(labels)
+
+
+def _enrich_description(
+    form_upper: str,
+    base_description: Optional[str],
+    form_items: Sequence[str],
+) -> Optional[str]:
+    """Enrich Form 8-K / 8-K/A descriptions with concise SEC item event labels."""
+    if form_upper not in {"8-K", "8-K/A"} or not form_items:
+        return base_description
+
+    items_summary = format_8k_item_descriptions(form_items)
+    if not items_summary:
+        return base_description
+
+    generic_labels = {"", "8-K", "8-K/A", "FORM 8-K", "FORM 8-K/A"}
+    normalized_base = (base_description or "").strip().upper()
+    if normalized_base in generic_labels:
+        return f"{form_upper} — {items_summary}"
+    return f"{base_description} ({items_summary})"
+
+
 def parse_recent_filings(
     submissions: dict[str, Any],
     *,
@@ -313,6 +399,7 @@ def parse_recent_filings(
     forms = recent.get("form") or []
     primary_docs = recent.get("primaryDocument") or []
     primary_descs = recent.get("primaryDocDescription") or []
+    items_column = recent.get("items") or []
 
     allowed_forms = (
         {str(f).strip().upper() for f in form_types if str(f).strip()}
@@ -344,7 +431,10 @@ def parse_recent_filings(
 
         report_date = parse_date_to_iso(_safe_col_value(report_dates, idx))
         primary_doc = _safe_col_value(primary_docs, idx)
-        description = _safe_col_value(primary_descs, idx)
+        raw_items = items_column[idx] if idx < len(items_column) else None
+        form_items = _parse_form_items(raw_items)
+        base_description = _safe_col_value(primary_descs, idx)
+        description = _enrich_description(form_upper, base_description, form_items)
         document_url = build_sec_archive_url(normalized_cik, accession, primary_doc)
 
         matched.append(
@@ -353,6 +443,7 @@ def parse_recent_filings(
                 "ticker": resolved_ticker,
                 "company_name": resolved_company_name,
                 "form": form_upper,
+                "form_items": form_items,
                 "filing_date": filing_date,
                 "report_date": report_date,
                 "accession_number": accession,

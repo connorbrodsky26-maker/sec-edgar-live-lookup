@@ -11,6 +11,7 @@ from src.sec_client import (
     TickerNotFoundError,
     build_ticker_index,
     fetch_company_submissions,
+    format_8k_item_descriptions,
     parse_recent_filings,
     resolve_ticker_or_cik,
 )
@@ -118,6 +119,12 @@ class TestSubmissionsFetchAndParse:
         assert total == 4  # Excludes 2024-11-01 10-K and 2024-01-12 DEF 14A
         assert len(records) == 4
         assert [r["form"] for r in records] == ["10-Q", "10-Q", "4", "8-K"]
+        assert records[0]["form_items"] == []
+        assert records[3]["form_items"] == ["2.02", "9.01"]
+        assert records[3]["description"] == (
+            "8-K — 2.02: Results of Operations and Financial Condition; "
+            "9.01: Financial Statements and Exhibits"
+        )
         assert records[0]["document_url"] == (
             "https://www.sec.gov/Archives/edgar/data/320193/"
             "000032019325000073/aapl-20250628.htm"
@@ -126,6 +133,59 @@ class TestSubmissionsFetchAndParse:
             "https://www.sec.gov/Archives/edgar/data/320193/"
             "000032019325000050/xslF345X05/wk-form4_1744755000.xml"
         )
+
+    def test_parse_recent_filings_8k_items_csv_custom_desc_and_default_excludes_form4(
+        self,
+    ) -> None:
+        sub_fixture = load_json_fixture("submissions_aapl.json")
+
+        # Default core forms exclude Form 4 so insider trades do not crowd out 10-K/10-Q/8-K
+        core_records, core_total, _, _ = parse_recent_filings(
+            sub_fixture,
+            cik10="0000320193",
+            form_types=["10-K", "10-Q", "8-K"],
+            limit=10,
+        )
+        assert core_total == 4
+        assert all(r["form"] != "4" for r in core_records)
+
+        # Verify 8-K item parsing for comma-separated strings, custom descriptions, and unknown codes
+        custom_sub = {
+            "cik": "320193",
+            "name": "Apple Inc.",
+            "tickers": ["AAPL"],
+            "filings": {
+                "recent": {
+                    "accessionNumber": [
+                        "0000320193-25-000101",
+                        "0000320193-25-000102",
+                    ],
+                    "filingDate": ["2025-09-10", "2025-09-01"],
+                    "reportDate": ["2025-09-09", "2025-09-01"],
+                    "form": ["8-K", "8-K/A"],
+                    "primaryDocument": ["doc1.htm", "doc2.htm"],
+                    "primaryDocDescription": ["Current Report on Executive Change", "8-K/A"],
+                    "items": ["1.01, 5.02, 7.01, 8.01", ["9.99"]],
+                }
+            },
+        }
+        parsed, _, _, _ = parse_recent_filings(
+            custom_sub,
+            cik10="0000320193",
+            form_types=["8-K", "8-K/A"],
+            limit=5,
+        )
+        assert parsed[0]["form_items"] == ["1.01", "5.02", "7.01", "8.01"]
+        assert parsed[0]["description"] == (
+            "Current Report on Executive Change ("
+            "1.01: Entry into a Material Definitive Agreement; "
+            "5.02: Departure/Election of Directors or Officers; "
+            "7.01: Regulation FD Disclosure; "
+            "8.01: Other Events)"
+        )
+        assert parsed[1]["form_items"] == ["9.99"]
+        assert parsed[1]["description"] == "8-K/A — Item 9.99"
+        assert format_8k_item_descriptions([]) is None
 
     def test_parse_recent_filings_respects_limit_and_form_only_filter(self) -> None:
         sub_fixture = load_json_fixture("submissions_aapl.json")
