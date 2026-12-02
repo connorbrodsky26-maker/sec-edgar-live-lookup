@@ -21,8 +21,17 @@ XBRL_CONCEPTS: tuple[str, ...] = (
     "CashAndCashEquivalentsAtCarryingValue",
 )
 
-# Optional fallback tag when a modern ASC 606 filer returns HTTP 404 for us-gaap:Revenues
-REVENUE_FALLBACK_CONCEPT = "RevenueFromContractWithCustomerExcludingAssessedTax"
+# Ordered fallback tags when us-gaap:Revenues returns 404 or stale pre-ASC-606 data
+# (covers ASC 606 filers, legacy filers, banks, and financial institutions).
+REVENUE_FALLBACK_CONCEPTS: tuple[str, ...] = (
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "SalesRevenueNet",
+    "InterestAndDividendIncomeOperating",
+    "RevenuesNetOfInterestExpense",
+)
+# Backward-compatible alias for primary ASC 606 fallback
+REVENUE_FALLBACK_CONCEPT = REVENUE_FALLBACK_CONCEPTS[0]
 
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A"})
 QUARTERLY_FORMS = frozenset({"10-Q", "10-Q/A"})
@@ -215,18 +224,31 @@ async def fetch_single_concept(
             "error_detail": f"XBRL concept {concept} request failed: {exc}",
         }
 
-    # If primary us-gaap:Revenues returns 404, try ASC 606 fallback tag
+    # If primary us-gaap:Revenues returns 404, walk ordered fallback tags (ASC 606, legacy, banks)
     if response.status_code == 404 and concept == "Revenues" and allow_revenue_fallback:
-        fallback_url = f"{base_url}/CIK{normalized_cik}/us-gaap/{REVENUE_FALLBACK_CONCEPT}.json"
-        try:
-            fallback_resp = await asyncio.wait_for(
-                request_with_retry(client, "GET", fallback_url, rate_limiter=rate_limiter),
-                timeout=max(0.5, timeout_seconds - (time.perf_counter() - started)),
-            )
+        for fallback_concept in REVENUE_FALLBACK_CONCEPTS:
+            remaining = timeout_seconds - (time.perf_counter() - started)
+            if remaining <= 0.25:
+                break
+            fallback_url = f"{base_url}/CIK{normalized_cik}/us-gaap/{fallback_concept}.json"
+            try:
+                fallback_resp = await asyncio.wait_for(
+                    request_with_retry(client, "GET", fallback_url, rate_limiter=rate_limiter),
+                    timeout=remaining,
+                )
+            except Exception:  # noqa: BLE001
+                continue
+
             if fallback_resp.status_code == 200:
-                response = fallback_resp
-        except Exception:  # noqa: BLE001
-            pass
+                try:
+                    fb_payload = fallback_resp.json()
+                except ValueError:
+                    continue
+                if isinstance(fb_payload, dict):
+                    fb_parsed = parse_company_concept(fallback_concept, fb_payload)
+                    if fb_parsed["annual"] is not None or fb_parsed["quarterly"] is not None:
+                        response = fallback_resp
+                        break
 
     latency_ms = round((time.perf_counter() - started) * 1000, 2)
 
@@ -336,8 +358,10 @@ async def fetch_key_financials(
         financials[concept] = metric
         diagnostics.append(diag)
 
-    # If us-gaap:Revenues returned stale pre-ASC-606 data compared to sibling concepts
-    # (e.g., Apple stopped reporting us-gaap:Revenues after FY2018), try the ASC 606 tag.
+    # If us-gaap:Revenues returned stale data compared to sibling concepts
+    # (e.g., Apple stopped reporting us-gaap:Revenues after FY2018, or banks use
+    # InterestAndDividendIncomeOperating / RevenuesNetOfInterestExpense),
+    # walk the ordered fallback list to find current revenue figures.
     if "Revenues" in financials:
         rev_metric = financials["Revenues"]
         rev_end = _latest_metric_end_date(rev_metric)
@@ -351,22 +375,44 @@ async def fetch_key_financials(
         peer_dt = _parse_iso_dt(newest_peer_end)
         is_stale_revenues = (
             rev_metric is not None
-            and rev_metric.get("concept") == "Revenues"
             and rev_dt is not None
             and peer_dt is not None
             and (peer_dt - rev_dt).days > 180
         )
         if is_stale_revenues:
-            fallback_metric, fallback_diag = await fetch_single_concept(
-                normalized_cik,
-                REVENUE_FALLBACK_CONCEPT,
-                client,
-                rate_limiter=rate_limiter,
-                timeout_seconds=timeout_seconds,
-                allow_revenue_fallback=False,
-            )
-            if fallback_metric is not None and _latest_metric_end_date(fallback_metric) > rev_end:
-                financials["Revenues"] = fallback_metric
-                diagnostics.append(fallback_diag)
+            current_concept = rev_metric.get("concept")
+            best_metric: Optional[dict[str, Any]] = None
+            best_diag: Optional[dict[str, Any]] = None
+            best_end = rev_end
+            fallback_started = time.perf_counter()
+
+            for fallback_concept in REVENUE_FALLBACK_CONCEPTS:
+                if fallback_concept == current_concept:
+                    continue
+                remaining = timeout_seconds - (time.perf_counter() - fallback_started)
+                if remaining <= 0.25:
+                    break
+                fb_metric, fb_diag = await fetch_single_concept(
+                    normalized_cik,
+                    fallback_concept,
+                    client,
+                    rate_limiter=rate_limiter,
+                    timeout_seconds=remaining,
+                    allow_revenue_fallback=False,
+                )
+                if fb_metric is None:
+                    continue
+                fb_end = _latest_metric_end_date(fb_metric)
+                if fb_end > best_end:
+                    best_metric = fb_metric
+                    best_diag = fb_diag
+                    best_end = fb_end
+                    fb_dt = _parse_iso_dt(fb_end)
+                    if fb_dt is not None and peer_dt is not None and (peer_dt - fb_dt).days <= 180:
+                        break
+
+            if best_metric is not None and best_diag is not None:
+                financials["Revenues"] = best_metric
+                diagnostics.append(best_diag)
 
     return financials, diagnostics

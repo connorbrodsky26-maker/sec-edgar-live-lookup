@@ -7,6 +7,7 @@ import httpx
 from src.utils import SEC_USER_AGENT, create_http_client
 from src.xbrl import (
     REVENUE_FALLBACK_CONCEPT,
+    REVENUE_FALLBACK_CONCEPTS,
     XBRL_CONCEPTS,
     fetch_key_financials,
     fetch_single_concept,
@@ -139,6 +140,91 @@ class TestXbrlConcurrentFetch:
         assert financials["Revenues"] is not None
         assert financials["Revenues"]["concept"] == REVENUE_FALLBACK_CONCEPT
         assert financials["Revenues"]["annual"]["value"] == 391035000000
+
+    async def test_ordered_revenue_fallbacks_support_banks_and_legacy_filers(self) -> None:
+        assert REVENUE_FALLBACK_CONCEPTS == (
+            "RevenueFromContractWithCustomerExcludingAssessedTax",
+            "RevenueFromContractWithCustomerIncludingAssessedTax",
+            "SalesRevenueNet",
+            "InterestAndDividendIncomeOperating",
+            "RevenuesNetOfInterestExpense",
+        )
+
+        # Case 1: Bank filer where Revenues and ASC 606/SalesRevenueNet 404,
+        # hitting InterestAndDividendIncomeOperating in ordered fallback list.
+        bank_rev = dict(
+            load_json_fixture("xbrl_revenues.json"),
+            tag="InterestAndDividendIncomeOperating",
+        )
+        seen_tags: list[str] = []
+
+        def bank_handler(request: httpx.Request) -> httpx.Response:
+            tag = request.url.path.rsplit("/", 1)[-1].removesuffix(".json")
+            seen_tags.append(tag)
+            if tag == "InterestAndDividendIncomeOperating":
+                return httpx.Response(200, json=bank_rev)
+            return httpx.Response(404, json={"error": "not found"})
+
+        async with create_http_client(transport=httpx.MockTransport(bank_handler)) as client:
+            metric, diag = await fetch_single_concept("0000019617", "Revenues", client)
+
+        assert metric is not None
+        assert metric["concept"] == "InterestAndDividendIncomeOperating"
+        assert diag["status"] == "ok"
+        assert seen_tags == [
+            "Revenues",
+            "RevenueFromContractWithCustomerExcludingAssessedTax",
+            "RevenueFromContractWithCustomerIncludingAssessedTax",
+            "SalesRevenueNet",
+            "InterestAndDividendIncomeOperating",
+        ]
+
+        # Case 2: Stale Revenues upgrades through ordered fallbacks to RevenuesNetOfInterestExpense
+        stale_rev = {
+            "cik": 19617,
+            "tag": "Revenues",
+            "units": {
+                "USD": [
+                    {
+                        "start": "2017-01-01",
+                        "end": "2017-12-31",
+                        "val": 100000000000,
+                        "form": "10-K",
+                        "fy": 2017,
+                        "fp": "FY",
+                        "filed": "2018-02-27",
+                    }
+                ]
+            },
+        }
+        fresh_bank_rev = dict(
+            load_json_fixture("xbrl_revenues.json"),
+            tag="RevenuesNetOfInterestExpense",
+        )
+        net_income = load_json_fixture("xbrl_net_income_loss.json")
+        assets = load_json_fixture("xbrl_assets.json")
+        cash = load_json_fixture("xbrl_cash.json")
+
+        def stale_bank_handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path.endswith("/Revenues.json"):
+                return httpx.Response(200, json=stale_rev)
+            if path.endswith("/RevenuesNetOfInterestExpense.json"):
+                return httpx.Response(200, json=fresh_bank_rev)
+            if path.endswith("/NetIncomeLoss.json"):
+                return httpx.Response(200, json=net_income)
+            if path.endswith("/Assets.json"):
+                return httpx.Response(200, json=assets)
+            if path.endswith("/CashAndCashEquivalentsAtCarryingValue.json"):
+                return httpx.Response(200, json=cash)
+            return httpx.Response(404)
+
+        async with create_http_client(transport=httpx.MockTransport(stale_bank_handler)) as client:
+            financials, diags = await fetch_key_financials("0000019617", client)
+
+        assert financials["Revenues"] is not None
+        assert financials["Revenues"]["concept"] == "RevenuesNetOfInterestExpense"
+        assert any(d["endpoint"] == "XBRL:RevenuesNetOfInterestExpense" for d in diags)
 
     async def test_handles_timeout_http_403_and_invalid_json_gracefully(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
