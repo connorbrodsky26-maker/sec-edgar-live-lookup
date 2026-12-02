@@ -15,7 +15,6 @@ pytestmark = pytest.mark.live
 async def test_live_aapl_filings_and_xbrl_under_4s() -> None:
     inp = ActorInput(
         ticker_or_cik="AAPL",
-        form_types=["8-K", "10-K", "10-Q", "4"],
         include_financials=True,
         limit=10,
     )
@@ -30,6 +29,9 @@ async def test_live_aapl_filings_and_xbrl_under_4s() -> None:
     assert result.ticker == "AAPL"
     assert "apple" in result.company_name.lower()
     assert len(result.records) >= 1
+    assert all(r.form in {"10-K", "10-Q", "8-K"} for r in result.records)
+    assert result.records[0].key_financials is not None
+    assert all(r.key_financials is None for r in result.records[1:])
     assert all(r.document_url.startswith("https://www.sec.gov/Archives/edgar/data/320193/") for r in result.records)
     assert result.key_financials is not None
     assert result.key_financials.Assets is not None

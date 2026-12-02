@@ -21,8 +21,11 @@ class TestActorInput:
     def test_defaults_and_ticker_normalization(self) -> None:
         inp = ActorInput(ticker_or_cik="  aapl ")
         assert inp.ticker_or_cik == "AAPL"
+        assert inp.form_types == ["10-K", "10-Q", "8-K"]
         assert inp.form_types == DEFAULT_FORM_TYPES
+        assert "4" not in inp.form_types
         assert inp.include_financials is True
+        assert inp.attach_financials_to_all_rows is False
         assert inp.date_from is None
         assert inp.limit == 10
 
@@ -31,11 +34,13 @@ class TestActorInput:
             ticker_or_cik="NVDA",
             form_types=["10-k", "8-K", "10-K", " 4 "],
             include_financials=False,
+            attach_financials_to_all_rows=True,
             date_from="2024-01-15",
             limit=25,
         )
         assert inp.form_types == ["10-K", "8-K", "4"]
         assert inp.include_financials is False
+        assert inp.attach_financials_to_all_rows is True
         assert inp.date_from == "2024-01-15"
         assert inp.limit == 25
 
@@ -80,16 +85,18 @@ class TestSecFilingRecordAndSummary:
             cik="0000320193",
             ticker="AAPL",
             company_name="Apple Inc.",
-            form="10-K",
+            form="8-K",
+            form_items=["2.02", "9.01"],
             filing_date="2024-11-01",
             report_date="2024-09-28",
             accession_number="0000320193-24-000123",
-            description="10-K",
+            description="8-K — 2.02: Results of Operations and Financial Condition; 9.01: Financial Statements and Exhibits",
             document_url="https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
             key_financials=fin,
         )
         assert rec.uid == make_uid("0000320193", "0000320193-24-000123")
         assert len(rec.uid) == 16
+        assert rec.form_items == ["2.02", "9.01"]
         assert rec.key_financials is not None
         assert rec.key_financials.Revenues is not None
         assert rec.key_financials.Revenues.annual is not None

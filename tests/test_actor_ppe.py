@@ -166,13 +166,19 @@ class TestActorPPESubprocess:
         assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
 
         dataset_items = _read_dataset_items(run_dir / "storage" / "datasets" / "default")
-        assert len(dataset_items) == 5  # 5 matching filings (excludes DEF 14A)
+        assert len(dataset_items) == 5  # 5 matching filings when Form 4 is explicitly requested
         validated = [SecFilingRecord.model_validate(item) for item in dataset_items]
         assert all(r.cik == "0000320193" and r.ticker == "AAPL" for r in validated)
+        # Default attach_financials_to_all_rows=False attaches key_financials only on row 0
         assert validated[0].key_financials is not None
         assert validated[0].key_financials.Revenues is not None
         assert validated[0].key_financials.Revenues.annual is not None
         assert validated[0].key_financials.Revenues.annual.value == 391035000000
+        assert all(r.key_financials is None for r in validated[1:])
+        # Verify 8-K item codes and enriched human-readable description in dataset
+        eight_k = next(r for r in validated if r.form == "8-K")
+        assert eight_k.form_items == ["2.02", "9.01"]
+        assert "2.02: Results of Operations and Financial Condition" in (eight_k.description or "")
 
         charging_items = _read_dataset_items(run_dir / "storage" / "datasets" / "charging-log")
         sec_events = [e for e in charging_items if e.get("event_name") == PPE_EVENT_NAME]
@@ -281,11 +287,31 @@ class TestOrchestratorInProcess:
         assert res_with.cik == "0000320193"
         assert res_with.ticker == "AAPL"
         assert len(res_with.records) == 3
+        assert all(r.form != "4" for r in res_with.records)  # Default form_types excludes Form 4
         assert res_with.key_financials is not None
-        assert res_with.total_candidates == 5
+        assert res_with.records[0].key_financials is not None
+        assert all(r.key_financials is None for r in res_with.records[1:])
+        assert res_with.total_candidates == 4
+
+        # Opting into attach_financials_to_all_rows=True repeats key_financials on every row
+        res_all_rows = await execute_sec_lookup(
+            ActorInput(
+                ticker_or_cik="AAPL",
+                include_financials=True,
+                attach_financials_to_all_rows=True,
+                limit=3,
+            )
+        )
+        assert len(res_all_rows.records) == 3
+        assert all(r.key_financials is not None for r in res_all_rows.records)
 
         res_without = await execute_sec_lookup(
-            ActorInput(ticker_or_cik="320193", include_financials=False, date_from="2025-01-01")
+            ActorInput(
+                ticker_or_cik="320193",
+                form_types=["10-K", "10-Q", "8-K", "4"],
+                include_financials=False,
+                date_from="2025-01-01",
+            )
         )
         assert res_without.cik == "0000320193"
         assert res_without.ticker == "AAPL"

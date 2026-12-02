@@ -24,6 +24,11 @@
         "type": "string",
         "description": "SEC form type (e.g., 10-K, 10-Q, 8-K, 4)."
       },
+      "form_items": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "SEC event item codes reported on Form 8-K filings (e.g., [\"2.02\", \"9.01\"])."
+      },
       "filing_date": {
         "type": ["string", "null"],
         "description": "Normalized ISO-8601 filing date (YYYY-MM-DD)."
@@ -67,6 +72,7 @@
           "cik",
           "company_name",
           "form",
+          "form_items",
           "filing_date",
           "report_date",
           "accession_number",
@@ -81,6 +87,7 @@
           "cik": { "label": "CIK", "format": "text" },
           "company_name": { "label": "Company", "format": "text" },
           "form": { "label": "Form", "format": "text" },
+          "form_items": { "label": "8-K Items", "format": "array" },
           "filing_date": { "label": "Filing Date", "format": "text" },
           "report_date": { "label": "Report Date", "format": "text" },
           "accession_number": { "label": "Accession #", "format": "text" },
@@ -97,6 +104,7 @@
           "ticker",
           "cik",
           "form",
+          "form_items",
           "filing_date",
           "document_url",
           "key_financials"
@@ -109,6 +117,7 @@
           "ticker": { "label": "Ticker", "format": "text" },
           "cik": { "label": "CIK", "format": "text" },
           "form": { "label": "Form", "format": "text" },
+          "form_items": { "label": "8-K Items", "format": "array" },
           "filing_date": { "label": "Filing Date", "format": "text" },
           "document_url": { "label": "SEC Document", "format": "link" },
           "key_financials": { "label": "Key XBRL Financials", "format": "object" }

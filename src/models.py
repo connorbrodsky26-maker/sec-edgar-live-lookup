@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 DiagnosticStatus = Literal["ok", "empty", "degraded", "error"]
 
-DEFAULT_FORM_TYPES: list[str] = ["8-K", "10-K", "10-Q", "4"]
+DEFAULT_FORM_TYPES: list[str] = ["10-K", "10-Q", "8-K"]
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CIK10_PATTERN = re.compile(r"^\d{10}$")
 
@@ -43,11 +43,22 @@ class ActorInput(BaseModel):
     )
     form_types: list[str] = Field(
         default_factory=lambda: list(DEFAULT_FORM_TYPES),
-        description="SEC form types to filter (e.g., ['8-K', '10-K', '10-Q', '4']).",
+        description=(
+            "SEC form types to filter (default ['10-K', '10-Q', '8-K']; "
+            "add '4' explicitly when insider trading disclosures are desired)."
+        ),
     )
     include_financials: bool = Field(
         default=True,
         description="Fetch latest US-GAAP XBRL metrics concurrently.",
+    )
+    attach_financials_to_all_rows: bool = Field(
+        default=False,
+        description=(
+            "If False (default, MCP token-optimized), attach key_financials only to the first "
+            "dataset record while always storing the full snapshot in KV Store OUTPUT. "
+            "Set True to repeat key_financials on every dataset row."
+        ),
     )
     date_from: Optional[str] = Field(
         default=None,
@@ -154,6 +165,10 @@ class SecFilingRecord(BaseModel):
     ticker: Optional[str] = Field(default=None)
     company_name: str = Field(min_length=1)
     form: str = Field(min_length=1)
+    form_items: list[str] = Field(
+        default_factory=list,
+        description="SEC event item codes reported on Form 8-K filings (e.g., ['2.02', '9.01']).",
+    )
     filing_date: Optional[str] = Field(default=None)
     report_date: Optional[str] = Field(default=None)
     accession_number: str = Field(min_length=1)

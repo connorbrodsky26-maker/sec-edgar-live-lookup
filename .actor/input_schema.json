@@ -14,9 +14,9 @@
     "form_types": {
       "title": "SEC Form Types",
       "type": "array",
-      "description": "List of SEC filing form types to include (e.g., \"8-K\", \"10-K\", \"10-Q\", \"4\", \"S-1\", \"DEF 14A\"). Defaults to [\"8-K\", \"10-K\", \"10-Q\", \"4\"].",
+      "description": "List of SEC filing form types to include (e.g., \"10-K\", \"10-Q\", \"8-K\", \"4\", \"S-1\", \"DEF 14A\"). Defaults to [\"10-K\", \"10-Q\", \"8-K\"] so high-volume Form 4 insider trade disclosures do not crowd out core financial filings; add \"4\" explicitly when insider filings are needed.",
       "editor": "stringList",
-      "default": ["8-K", "10-K", "10-Q", "4"],
+      "default": ["10-K", "10-Q", "8-K"],
       "items": {
         "type": "string"
       }
@@ -24,9 +24,16 @@
     "include_financials": {
       "title": "Include Compact US-GAAP XBRL Financials",
       "type": "boolean",
-      "description": "If true, concurrently fetches the latest annual (10-K) and quarterly (10-Q) US-GAAP XBRL metrics (Revenues, NetIncomeLoss, Assets, CashAndCashEquivalentsAtCarryingValue) from SEC companyconcept endpoints.",
+      "description": "If true, concurrently fetches the latest annual (10-K) and quarterly (10-Q) US-GAAP XBRL metrics (Revenues with multi-tag fallbacks, NetIncomeLoss, Assets, CashAndCashEquivalentsAtCarryingValue) from SEC companyconcept endpoints.",
       "editor": "checkbox",
       "default": true
+    },
+    "attach_financials_to_all_rows": {
+      "title": "Attach Key Financials to All Dataset Rows",
+      "type": "boolean",
+      "description": "If false (default, MCP token-optimized), attaches `key_financials` only to the first dataset row while always storing the full snapshot once in Key-Value Store `OUTPUT` (cutting MCP token payload size by ~70-85%). Set true to repeat `key_financials` on every row.",
+      "editor": "checkbox",
+      "default": false
     },
     "date_from": {
       "title": "Filing Date From (YYYY-MM-DD)",

@@ -177,9 +177,13 @@ async def execute_sec_lookup(
     records = [
         SecFilingRecord(
             **row,
-            key_financials=key_financials,
+            key_financials=(
+                key_financials
+                if (actor_input.attach_financials_to_all_rows or idx == 0)
+                else None
+            ),
         )
-        for row in parsed_rows
+        for idx, row in enumerate(parsed_rows)
     ]
 
     return LookupResult(
